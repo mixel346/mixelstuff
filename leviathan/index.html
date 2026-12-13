@@ -131,6 +131,9 @@ button{-webkit-tap-highlight-color:transparent;}
 .cell.preview-spyglass{background:linear-gradient(145deg,#4c4b83,#292d59)!important;border:2px solid #b8b5ff!important;box-shadow:inset 0 0 0 1px #e1dfff66,0 0 8px #9b94ff77;}
 .cell.preview-spyglass-invalid{background:linear-gradient(145deg,#853741,#4c2028)!important;border:2px solid #ff8993!important;}
 .cell.treasure-chest{background:linear-gradient(145deg,#604b1b,#372b15)!important;border-color:#e2bd61!important;}
+@media(min-width:761px){
+ #deployScreen .deploy-side{box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;}
+}
 @media(max-width:760px){
  .app{width:100%;max-width:none;padding:calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));}
  .topbar{align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:10px;}
@@ -174,6 +177,7 @@ button{-webkit-tap-highlight-color:transparent;}
  .board-panel{padding:7px}.sidebar{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}.sidebar .side-panel:first-child{grid-row:span 2}.chat-log{height:115px;}
  .deploy-layout{grid-template-columns:minmax(0,1fr) 280px;gap:9px}.deploy-side{padding:9px}.ship-list{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important;}}
 
 </style>
@@ -181,7 +185,7 @@ button{-webkit-tap-highlight-color:transparent;}
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><div class="mark">♆</div><div><h1>LEVIATHAN</h1><small>NAVAL ROGUELIKE // PROTOTYPE // v39</small></div></div>
+    <div class="brand"><div class="mark">♆</div><div><h1>LEVIATHAN</h1><small>NAVAL ROGUELIKE // PROTOTYPE // v40</small></div></div>
     <div class="topbar-actions"><button id="encyclopediaBtn" type="button" aria-haspopup="dialog" aria-controls="encyclopediaOverlay">📚 Encyclopedia</button><button id="leaveMatchBtn" class="danger hidden" type="button">Leave match</button><div class="status-pill" id="connectionStatus">● NOT CONNECTED</div></div>
   </header>
 
@@ -1257,6 +1261,33 @@ function finishTurn(g,pid,skipped=false,timedOut=false){
 // CHAT AND RENDERING
 // ---------------------------------------------------------------------------
 function handleChat(pid,text){const t=String(text||'').trim().slice(0,180);if(!t||!game)return;addEvent(game,`${game.players[pid].name}: ${t}`,'normal',null,pid);syncGame();}
+function measureInGameBoardWidth(){
+ const deployScreen=$('deployScreen'),gameScreen=$('gameScreen'),referenceBoard=$('ownBoard');
+ if(!deployScreen||!gameScreen||!referenceBoard)return 0;
+ const targetScreenWidth=deployScreen.getBoundingClientRect().width;
+ if(!targetScreenWidth)return 0;
+ const wasHidden=gameScreen.classList.contains('hidden');
+ const oldScreenStyle=gameScreen.getAttribute('style');
+ const oldBoardStyle=referenceBoard.getAttribute('style');
+ let measured=0;
+ try{
+  gameScreen.classList.remove('hidden');
+  gameScreen.style.setProperty('position','fixed');
+  gameScreen.style.setProperty('left','-100000px');
+  gameScreen.style.setProperty('top','0');
+  gameScreen.style.setProperty('width',`${targetScreenWidth}px`);
+  gameScreen.style.setProperty('visibility','hidden');
+  gameScreen.style.setProperty('pointer-events','none');
+  gameScreen.style.setProperty('z-index','-1');
+  applyBoardGrid(referenceBoard);
+  measured=referenceBoard.getBoundingClientRect().width;
+ }finally{
+  if(oldBoardStyle===null)referenceBoard.removeAttribute('style');else referenceBoard.setAttribute('style',oldBoardStyle);
+  if(oldScreenStyle===null)gameScreen.removeAttribute('style');else gameScreen.setAttribute('style',oldScreenStyle);
+  if(wasHidden)gameScreen.classList.add('hidden');
+ }
+ return measured;
+}
 function applyBoardGrid(element){
  if(!element)return;
  const n=boardSize(),width=window.innerWidth,compact=width<=700,axis=compact?17:22;
@@ -1267,7 +1298,28 @@ function applyBoardGrid(element){
  // every cell down to a tiny target or forcing the entire page to overflow.
  const gap=width<=420?1:compact?2:3,padding=width<=420?4:compact?5:7;
  const minimumCell=width<=380?(n>=14?19:n>=12?20:0):0;
- element.style.minWidth=minimumCell?`${axis+n*minimumCell+n*gap+2*padding+2}px`:'100%';
+ element.style.minWidth=minimumCell?`${axis+n*minimumCell+n*gap+2*padding+2}px`:(element.id==='deployBoard'?'0px':'100%');
+ if(element.id==='deployBoard'&&!$('deployScreen').classList.contains('hidden')){
+  const playWidth=measureInGameBoardWidth();
+  if(playWidth>0){element.style.width=`${playWidth}px`;element.style.marginInline='auto';}
+  const selector=$('deployScreen').querySelector('.deploy-side');
+  if(selector){
+   if(window.innerWidth>760){
+    const boardRect=element.getBoundingClientRect();
+    const layoutRect=element.closest('.deploy-layout')?.getBoundingClientRect();
+    if(boardRect.width>0&&boardRect.height>0){
+     const topOffset=layoutRect?Math.max(0,boardRect.top-layoutRect.top):0;
+     selector.style.height=`${boardRect.height}px`;
+     selector.style.maxHeight=`${boardRect.height}px`;
+     selector.style.marginTop=`${topOffset}px`;
+    }
+   }else{
+    selector.style.removeProperty('height');
+    selector.style.removeProperty('max-height');
+    selector.style.removeProperty('margin-top');
+   }
+  }
+ }
 }
 let deployPreview=null,fogPreview=null,movePreview=null,spyglassPreview=null;
 function isCoarseTouch(){return !!(window.matchMedia?.('(hover: none) and (pointer: coarse)').matches||navigator.maxTouchPoints>0);}
@@ -1876,7 +1928,7 @@ const ENCYCLOPEDIA_UPDATES=[["Six-character room codes", ["Replaced the old mult
 "Added 🎯 Fixation (Uncommon, 90 CR), which can mark a targeted tile for a delayed repeat impact.",
 "Added 🪎 Treasure Chest (Rare, 110 CR): it appears on an unoccupied enemy tile, awards 1,000 CR when hit, can be shielded by the defender, is detectable by Spyglass/Ship Sweeper, and is excluded from Recount.",
 "Added 📻 Signal Jammer (Legendary, 250 CR), which closes the opponent’s shop and disables their items for five turns.",
-"Added 🕵️ Detective (Legendary, 250 CR), which alerts its owner to enemy Shield/Trojan placement, repairs, and manual ship movements with locations."]], ["v33 — Signal Jammer and Treasure Chest privacy", ["Added the full Signal Jammer description: “For 5 turns, your opponent cannot access the shop and all of their items become disabled.”", "Made Treasure Chest invisible to the player who placed it while leaving it visible to the opponent and detectable by relevant scan effects."]], ["v34 — Fixation rework", ["Reworked Fixation so marked enemy tiles are repeated as unexplained impacts at the end of the owner’s next turn.", "Made Fixation marks visible only to their owner and removed each mark when its repeat impact resolves."]], ["v35 — Fixation probability", ["Changed Fixation to have a 40% chance to mark any targeted tile, rather than activating only on a successful hit.", "Kept marks private and delayed repeat impacts unexplained and non-recursive."]], ["v36–v37 — final balance and Testmode notice", ["Reduced Deadeye’s price from 150 CR to 110 CR.", "When the host enables Testmode, the opponent receives the exact chat notice: “Testmode enabled for Host.”"]], ["v38 — How to Play and Update Log", ["Expanded the Encyclopedia with a 📑 How to Play tab containing the game overview and strategy guidance.", "Added this 💾 Update Log, documenting the project’s changes from the six-character room-code system through v37."]], ["v39 — Player profiles", ["Added a profile-picture upload control beside the Callsign field.", "Saved the callsign and compressed profile picture in the browser so they persist between visits.", "Shared the sanitized player profile through the PeerJS connection so opponents see each player’s callsign and avatar during fleet deployment and combat.", "Added an image-size limit and client-side compression to keep profile uploads small enough for reliable peer-to-peer transfer."]]];
+"Added 🕵️ Detective (Legendary, 250 CR), which alerts its owner to enemy Shield/Trojan placement, repairs, and manual ship movements with locations."]], ["v33 — Signal Jammer and Treasure Chest privacy", ["Added the full Signal Jammer description: “For 5 turns, your opponent cannot access the shop and all of their items become disabled.”", "Made Treasure Chest invisible to the player who placed it while leaving it visible to the opponent and detectable by relevant scan effects."]], ["v34 — Fixation rework", ["Reworked Fixation so marked enemy tiles are repeated as unexplained impacts at the end of the owner’s next turn.", "Made Fixation marks visible only to their owner and removed each mark when its repeat impact resolves."]], ["v35 — Fixation probability", ["Changed Fixation to have a 40% chance to mark any targeted tile, rather than activating only on a successful hit.", "Kept marks private and delayed repeat impacts unexplained and non-recursive."]], ["v36–v37 — final balance and Testmode notice", ["Reduced Deadeye’s price from 150 CR to 110 CR.", "When the host enables Testmode, the opponent receives the exact chat notice: “Testmode enabled for Host.”"]], ["v38 — How to Play and Update Log", ["Expanded the Encyclopedia with a 📑 How to Play tab containing the game overview and strategy guidance.", "Added this 💾 Update Log, documenting the project’s changes from the six-character room-code system through v37."]], ["v39 — Player profiles", ["Added a profile-picture upload control beside the Callsign field.", "Saved the callsign and compressed profile picture in the browser so they persist between visits.", "Shared the sanitized player profile through the PeerJS connection so opponents see each player’s callsign and avatar during fleet deployment and combat.", "Added an image-size limit and client-side compression to keep profile uploads small enough for reliable peer-to-peer transfer."]], ["v40 — Fleet manifest sizing", ["Resized the ship-selection panel to match the deployment board’s height and aligned their top edges.", "Kept the board dimensions, ship-selection controls, and mobile layout behavior unchanged."]]];
 const HOW_TO_PLAY_TEXT=[
  "The object of the game is to sink all of your opponent’s ships while keeping all of yours alive in the process. During the start of the game, be strategic about which ships to use, along with making good use of your credits, as they will be used during the game to buy items.",
  "You only are shown a limited amount of items, so make good use of the ones shown to you.",
@@ -1894,7 +1946,7 @@ function renderEncyclopedia(){
   return;
  }
  if(encyclopediaTab==='updates'){
-  $('encyclopediaSubhead').textContent=`${ENCYCLOPEDIA_UPDATES.length} chronological update entries · from six-character codes through v37`;
+  $('encyclopediaSubhead').textContent=`${ENCYCLOPEDIA_UPDATES.length} chronological update entries · from six-character codes through v40`;
   content.innerHTML=`<div class="encyclopedia-story"><p class="encyclopedia-log-intro">A chronological record of the changes requested and added to LEVIATHAN, beginning with the six-character room-code system. Version labels are shown where they were introduced in the game.</p>${ENCYCLOPEDIA_UPDATES.map(([title,changes])=>`<article class="encyclopedia-update"><div class="encyclopedia-update-head"><h3>${esc(title)}</h3><span>${changes.length} changes</span></div><ul>${changes.map(change=>`<li>${esc(change)}</li>`).join('')}</ul></article>`).join('')}</div>`;
   return;
  }
